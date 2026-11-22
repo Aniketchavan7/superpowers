@@ -226,6 +226,34 @@ PLAN
         fail "outside any repository, task-start and task-done write nothing to the plan's repository"
     fi
 
+    # --- helpers survive a mode-stripping extractor dropping exec bits (#2723) ---
+    local stripped_dir="$TEST_ROOT/stripped"
+    mkdir -p "$stripped_dir/executing-plans/scripts" "$stripped_dir/subagent-driven-development/scripts"
+    cp "$EP_SCRIPTS/task-start" "$EP_SCRIPTS/task-done" "$stripped_dir/executing-plans/scripts/"
+    local SDD_DIR="$REPO_ROOT/skills/subagent-driven-development/scripts"
+    cp "$SDD_DIR/sdd-repo" "$SDD_DIR/sdd-workspace" "$SDD_DIR/task-brief" "$stripped_dir/subagent-driven-development/scripts/"
+    chmod -x "$stripped_dir/executing-plans/scripts"/* "$stripped_dir/subagent-driven-development/scripts"/*
+
+    local noexec_start_out noexec_start_rc=0
+    noexec_start_out="$(cd "$repo" && bash "$stripped_dir/executing-plans/scripts/task-start" plan.md 1 2>&1)" || noexec_start_rc=$?
+    if [[ "$noexec_start_rc" -eq 0 && "$noexec_start_out" == *"brief:"* && "$noexec_start_out" == *"base:"* ]]; then
+        pass "task-start works through bash with no exec bit on sibling or SDD helpers"
+    else
+        fail "task-start works through bash with no exec bit on sibling or SDD helpers"
+        echo "    rc: $noexec_start_rc"
+        echo "    output: $noexec_start_out"
+    fi
+
+    local noexec_done_out noexec_done_rc=0
+    noexec_done_out="$(cd "$repo" && bash "$stripped_dir/executing-plans/scripts/task-done" plan.md 1 "$base" -- true 2>&1)" || noexec_done_rc=$?
+    if [[ "$noexec_done_rc" -eq 0 ]]; then
+        pass "task-done works through bash with no exec bit on sibling or SDD helpers"
+    else
+        fail "task-done works through bash with no exec bit on sibling or SDD helpers"
+        echo "    rc: $noexec_done_rc"
+        echo "    output: $noexec_done_out"
+    fi
+
     echo
     if [[ "$FAILURES" -eq 0 ]]; then
         echo "PASS"
